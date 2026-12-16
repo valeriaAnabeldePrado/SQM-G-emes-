@@ -6,6 +6,8 @@ import gsap from 'gsap'
 import { BUILDING_HEIGHT, HALF, TOWER } from '../buildings/vivra-guemes/config'
 import { createInteriorGlassMaterial } from './interiorGlass'
 import { MAQUETTE, contextTone, corridor, withViewCorridor } from './viewCorridor'
+import { deckMaterial, poolMaterial } from './pool'
+import { withBaseShade, withGroundShade } from './groundShade'
 import { withWeathering } from './weathering'
 import { MaterialsContext } from './materialsContext'
 import {
@@ -68,22 +70,31 @@ function createMaterials(loaded) {
   const sidewalkMap = sidewalkTexture()
   const facade = facadeTextures()
 
-  const std = (params, extra = {}) =>
-    Object.assign(new THREE.MeshStandardMaterial(params), { userData: extra })
+  const std = ({ defines, ...params }, extra = {}) => {
+    const material = new THREE.MeshStandardMaterial(params)
+    Object.assign(material.defines, defines)
+    material.userData = extra
+    return material
+  }
   // Contexto urbano (ver viewCorridor.js): tono lavado y recorte del modo
   // entorno bajo, sin calado, así los edificios no desaparecen al girar la
   // cámara. Cerca: PBR como el resto (recibe la luz del cielo). Lejos:
   // Lambert, más barato por píxel, con un relleno de luz ambiente en el emisivo.
-  const corridorStd = (params) => withViewCorridor(std(params), { fade: false, clamp: true })
+  const corridorStd = (params) =>
+    withBaseShade(withViewCorridor(std(params), { fade: false, clamp: true }))
   const corridorLambert = (params) =>
-    withViewCorridor(new THREE.MeshLambertMaterial(params), { fade: false, clamp: true })
+    withBaseShade(
+      withViewCorridor(new THREE.MeshLambertMaterial(params), { fade: false, clamp: true })
+    )
 
   return {
     // Hormigón visto liso de las bandas y cantos (foto de detalle)
     concrete: withWeathering(
       std({
         ...scanned.hormigon,
-        color: '#ffffff',
+        color: '#fff2dc',
+        emissive: '#ffce94',
+        emissiveMap: scanned.hormigon.map,
         roughness: 0.82,
         normalScale: new THREE.Vector2(0.8, 0.8)
       })
@@ -103,6 +114,7 @@ function createMaterials(loaded) {
     block: withWeathering(
       std({
         ...scanned.muro,
+        defines: { VIVRA_BLOCK: 1 },
         color: '#ffffff',
         roughness: 0.92,
         normalScale: new THREE.Vector2(0.7, 0.7)
@@ -156,27 +168,18 @@ function createMaterials(loaded) {
       emissiveIntensity: 0.55,
       roughness: 0.9
     }),
-    deck: std({ map: deckMap, roughness: 0.8 }),
+    deck: deckMaterial(deckMap),
     patio: std({ map: patioMap, roughness: 0.85 }),
-    water: std({
-      color: '#2f7f9e',
-      roughness: 0.04,
-      metalness: 0.15,
-      emissive: '#0f4a5e',
-      emissiveIntensity: 0.4
-    }),
+    water: poolMaterial(),
+    outdoor: std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.76 }),
+    downlight: std({ color: '#d2c8b9', emissive: '#ffbd76' }, { noShadow: true }),
     grass: std({ color: '#6f8a4d', roughness: 1 }),
-    // Ropa tendida en los balcones
-    fabricWhite: std({ color: '#ecebe6', roughness: 0.95 }, { noShadow: true }),
-    fabricBlue: std({ color: '#5a7894', roughness: 0.95 }, { noShadow: true }),
-    fabricTerracotta: std({ color: '#b86b4b', roughness: 0.95 }, { noShadow: true }),
-    fabricSand: std({ color: '#d8c7a6', roughness: 0.95 }, { noShadow: true }),
     hedge: std({ color: '#55703f', roughness: 1 }),
     // Entorno
-    sidewalk: std({ map: sidewalkMap, color: '#bab6ae', roughness: 0.92 }),
-    asphalt: std({ ...scanned.asfalto, roughness: 0.95 }),
+    sidewalk: withGroundShade(std({ map: sidewalkMap, color: '#bab6ae', roughness: 0.92 })),
+    asphalt: withGroundShade(std({ ...scanned.asfalto, roughness: 0.95 })),
     curb: std({ color: '#bdb8b0', roughness: 0.9 }),
-    marking: std({ color: '#e8e6df', roughness: 0.8 }),
+    marking: withGroundShade(std({ color: '#e8e6df', roughness: 0.8 })),
     // Contexto OSM: el color de cada edificio va por vértice; de noche se
     // encienden ventanas desde el mapa emisivo
     contextFacade: corridorStd({
@@ -188,6 +191,10 @@ function createMaterials(loaded) {
       roughness: 0.95
     }),
     contextRoof: corridorStd({ vertexColors: true, roughness: 1 }),
+    contextRoofDetail: withViewCorridor(std({ vertexColors: true, roughness: 0.9 }), {
+      fade: false,
+      ride: true
+    }),
     // A lo lejos: solo color por edificio, sin textura ni sombras
     contextFar: corridorLambert({
       vertexColors: true,
@@ -273,15 +280,19 @@ function applyNight(materials, night) {
   const tone = contextTone(night, MAQUETTE_LEVEL)
   corridor.uContextWash.value = tone.wash
   corridor.uContextSaturation.value = tone.saturation
+  materials.concrete.emissiveIntensity = 0.36 * (1 - night * 0.91)
   materials.glassInterior.userData.uniforms.uNight.value = night
   // Las ventanas del barrio acompañan las luces de VIVRA sin competir con ellas.
-  materials.contextFacade.emissiveIntensity = night * 0.3
+  materials.contextFacade.emissiveIntensity = night * 1.65
   // De noche la ciudad lejana se apaga (el relleno ambiente es luz de cielo)
+  materials.leaves.emissiveIntensity = 0.48 * (1 - night * 0.87)
   materials.contextFar.emissiveIntensity = 0.45 * (1 - night * 0.85)
   materials.lampHead.emissiveIntensity = night * 9
   materials.lightPool.opacity = night * 0.85
   // Pileta con luz subacuática: brilla, pero sin volverse un rectángulo celeste plano
-  materials.water.emissiveIntensity = 0.4 + night * 0.5
+  materials.deck.emissiveIntensity = 0.35 + night * 0.12
+  materials.water.emissiveIntensity = 0.24 + night * 0.55
+  materials.downlight.emissiveIntensity = 0.25 + night * 5.8
 }
 
 const NO_CUT = 1e5

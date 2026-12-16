@@ -23,10 +23,7 @@ export function GestureGuide() {
     }
   ]
   return (
-    <div
-      role="status"
-      className="edificio-fade-in pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 gap-6 rounded-3xl bg-darck/75 px-6 py-5 text-white shadow-lg backdrop-blur-md md:gap-10 md:px-9"
-    >
+    <div role="status" className="vivra-guide edificio-fade-in pointer-events-none">
       {items.map(({ icon, title, text }) => (
         <div key={title} className="flex w-32 flex-col items-center gap-2 text-center md:w-40">
           {icon}

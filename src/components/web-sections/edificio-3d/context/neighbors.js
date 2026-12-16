@@ -1,17 +1,15 @@
-import {
-  addGlassRailing,
-  addRailing,
-  addWallWithOpenings,
-  addWindow
-} from '../architecture/generators'
-import { NEIGHBOR_PANE, PANE_KIND } from '../architecture/interiorGlass'
-import { HALF, LOT } from '../buildings/vivra-guemes/config'
-import contextData from './contextData.json'
+import { addGlassRailing, addWallWithOpenings, addWindow } from '../architecture/generators.js'
+import { NEIGHBOR_PANE, PANE_KIND } from '../architecture/interiorGlass.js'
+import { HALF, LOT } from '../buildings/vivra-guemes/config.js'
+import contextData from './contextData.json' with { type: 'json' }
 
 // Edificios linderos, reconstruidos desde las fotos de Street View del lote
 // (sobre Pueyrredón y sobre Peredo). Alturas y modulación aproximadas.
 
 const SIDEWALK = 2.5
+// Casa de una planta entre VIVRA y la torre hacia Belgrano. Ancho estimado.
+// Al cambiarlo, ajustar también CLEAR_RECTS en bake-osm-context.py y regenerar el barrio.
+const HOUSE_WIDTH = 10
 
 /**
  * Línea municipal de la manzana hacia La Cañada, sobre Peredo: el cordón de la
@@ -75,111 +73,74 @@ function shutteredWindow(
   b.add('lintel', o.from - 0.05, o.to + 0.05, o.top, o.top + 0.18, face - inward * 0.1, face)
 }
 
-/**
- * Pueyrredón, lindero hacia Belgrano (+x; a la izquierda mirando el lote):
- * hormigón gris beige, pisos bajos con ventanales y persianas de aluminio,
- * pisos altos con ventanas más chicas y aires acondicionados, y balcones de
- * baranda roja en el sector más alejado del lote.
- */
-function beigeNeighbor(b) {
-  const x0 = HALF + 0.02
-  const x1 = 22
+// IMG_9628: torre angosta de ladrillo después de la casa, hacia Belgrano.
+function belgranoNeighbor(b) {
+  const x0 = HALF + HOUSE_WIDTH + 0.02
+  const x1 = 29
   const z1 = 22
   const ground = 4.2
-  const floor = 2.85
-  const floors = 13 // el render del contrafrente lo muestra por debajo de la torre
-  const lowFloors = 3
+  const floor = 2.95
+  const floors = 13
   const top = ground + floors * floor
-  const face = 0
-
-  b.add('beige', x0, x1, 0, top, 0.25, z1)
-
-  // PB comercial
-  const shop = { from: x0 + 0.6, to: x1 - 3.6, bottom: 0, top: 3.4 }
-  addWallWithOpenings(b, 'beige', {
-    from: x0,
-    to: x1,
-    bottom: 0,
-    top: ground,
-    planeMin: 0,
-    planeMax: 0.25,
-    openings: [shop, { from: x1 - 3, to: x1 - 0.6, bottom: 0, top: 2.6 }]
-  })
+  const divider = x0 + (x1 - x0) * 0.61
+  b.add('beige', x0, x1, 0, top, 2.2, z1)
+  b.add('brick', x1 - 0.7, x1, 0, top, 0, 2.2)
+  b.add('brick', x0, x0 + 0.35, 0, top, 0, 2.2)
   addWindow(b, {
-    ...shop,
-    face,
+    from: x0 + 0.35,
+    to: x1 - 0.7,
+    bottom: 0,
+    top: ground - 0.35,
+    face: 1.9,
     inward: 1,
     frameMaterial: 'frameDark',
-    mullions: 4,
-    room: { roomFloor: 0, roomCeiling: 3.4, depth: 6, kind: PANE_KIND.shop, seed: 0.71 }
+    mullions: 6,
+    room: {
+      roomFloor: 0,
+      roomCeiling: ground,
+      depth: 6,
+      kind: PANE_KIND.shop + NEIGHBOR_PANE,
+      seed: 0.38
+    }
   })
-  b.add('frameDark', x1 - 3, x1 - 0.6, 0, 2.6, 0.12, 0.2)
-
   for (let n = 0; n < floors; n++) {
-    const y0 = ground + n * floor
-    const big = n < lowFloors
-    const count = big ? 3 : 6
-    const module = (x1 - x0) / count
-    const half = big ? 1.2 : 0.75
-    const holes = Array.from({ length: count }, (_, k) => {
-      const c = x0 + module * (k + 0.5)
-      return { from: c - half, to: c + half, bottom: y0 + (big ? 0.5 : 1.0), top: y0 + 2.3 }
-    })
-    addWallWithOpenings(b, 'beige', {
-      from: x0,
-      to: x1,
-      bottom: y0,
-      top: y0 + floor,
-      planeMin: 0,
-      planeMax: 0.25,
-      openings: holes
-    })
-    holes.forEach((o, k) => {
-      const seed = hash(n * 13 + k) * 0.98
-      shutteredWindow(b, o, {
-        face,
+    const y = ground + n * floor
+    b.add('brick', x0, x1, y - 0.35, y, -0.9, 2.2)
+    b.add('brick', divider - 0.12, divider + 0.12, y, y + floor - 0.35, -0.72, 2.2)
+    for (const [a, c] of [
+      [x0 + 0.35, divider - 0.12],
+      [divider + 0.12, x1 - 0.7]
+    ]) {
+      addWindow(b, {
+        from: a + 0.35,
+        to: c - 0.35,
+        bottom: y,
+        top: y + 2.35,
+        face: 2,
         inward: 1,
-        seed,
+        frameMaterial: 'frameDark',
+        mullions: 2,
         room: {
-          roomFloor: y0,
-          roomCeiling: y0 + floor - 0.2,
-          depth: 3.5,
-          kind: PANE_KIND.home + NEIGHBOR_PANE
+          roomFloor: y,
+          roomCeiling: y + 2.6,
+          depth: 4,
+          kind: PANE_KIND.curtains + NEIGHBOR_PANE,
+          seed: hash(n * 7 + a)
         }
       })
-      if (hash(n * 7.3 + k * 3.1) > 0.5) {
-        const x = o.to + 0.12
-        b.add('acUnit', x, x + 0.8, o.bottom - 0.15, o.bottom + 0.4, -0.3, 0)
-      }
-    })
-
-    // Balcones de baranda roja en las dos bahías del extremo (foto)
-    if (!big) {
-      const bx0 = x0 + module * 4 + 0.15
-      const bx1 = x1 - 0.15
-      b.add('beige', bx0, bx1, y0 - 0.18, y0, -1.1, 0)
-      b.add('redSteel', bx0, bx1, y0 - 0.18, y0 - 0.02, -1.12, -1.08)
-      addRailing(b, {
-        from: bx0,
-        to: bx1,
-        bottom: y0,
-        plane: -1.06,
-        material: 'redSteel',
-        height: 1.0
-      })
-      for (const x of [bx0, bx1]) {
-        addRailing(b, {
-          axis: 'z',
-          from: -1.1,
-          to: 0,
-          bottom: y0,
-          plane: x,
-          material: 'redSteel',
-          height: 1.0
-        })
-      }
+    }
+    for (let k = 0; k <= 5; k++) {
+      const h = y + 0.1 + k * 0.19
+      b.add('railingLight', x0 + 0.1, x1 - 0.1, h, h + (k === 5 ? 0.055 : 0.028), -0.83, -0.79)
+      for (const x of [x0 + 0.1, x1 - 0.1])
+        b.add('railingLight', x, x + 0.04, h, h + 0.035, -0.8, 0)
+    }
+    for (let k = 0; k <= 6; k++) {
+      const x = x0 + 0.1 + (k * (x1 - x0 - 0.2)) / 6
+      b.add('railing', x - 0.02, x + 0.02, y, y + 1.08, -0.8, -0.75)
     }
   }
+  b.add('brick', x0, x1, top - 0.35, top, -0.9, 2.2)
 
   // Contrafrente (render desde Peredo): gris con balcones corridos y vidrio
   for (let n = 0; n < floors; n++) {
@@ -195,7 +156,7 @@ function beigeNeighbor(b) {
       capMaterial: 'frameDark'
     })
     for (let k = 0; k < 3; k++) {
-      const c = x0 + 2.8 + k * 5.4
+      const c = x0 + ((k + 0.5) * (x1 - x0)) / 3
       addWindow(b, {
         from: c - 1.3,
         to: c + 1.3,
@@ -219,6 +180,37 @@ function beigeNeighbor(b) {
   roof(b, { x0, x1, z0: 0, z1, top, wall: 'beige', machine: [x0 + 6, x0 + 9.5, 8, 12] })
 }
 
+function smallHouse(b) {
+  const x0 = HALF + 0.02
+  const x1 = HALF + HOUSE_WIDTH - 0.02
+  const top = 3.65
+  // Portón de chapa, puerta angosta y persiana bajo el remate horizontal.
+  b.add('greyConcrete', x0, x1, 0, top, 0.24, 15)
+  const openings = [
+    [0.5, 3.35],
+    [4, 5.15],
+    [5.9, 9.4]
+  ].map(([a, c]) => ({ from: x0 + a, to: x0 + c, bottom: 0, top: 2.85 }))
+  addWallWithOpenings(b, 'beige', {
+    from: x0,
+    to: x1,
+    bottom: 0,
+    top,
+    planeMin: 0,
+    planeMax: 0.24,
+    openings
+  })
+  openings.forEach(({ from, to }, i) => {
+    b.add(i === 2 ? 'shutter' : 'frameDark', from, to, 0, 2.85, 0.14, 0.2)
+    if (i === 0)
+      for (let x = from + 0.1; x < to; x += 0.17)
+        b.add('railing', x, x + 0.035, 0, 2.85, 0.09, 0.14)
+  })
+  b.add('greyConcrete', x0, x1, 3.35, top + 1, -0.12, 0)
+  roof(b, { x0, x1, z0: 0, z1: 15, top, wall: 'cream' })
+  b.add('lintel', x0, x1, top + 1, top + 1.08, -0.08, 0.25)
+}
+
 /**
  * Pueyrredón, lindero hacia La Cañada (-x; a la derecha mirando el lote):
  * balcones corridos con baranda de vidrio, pilares de ladrillo visto y
@@ -236,11 +228,12 @@ function balconyNeighbor(b) {
   const depth = 1.4
   const piers = [
     [x0, x0 + 1.2],
-    [-14.2, -13.0]
+    [-14.2, -13.0],
+    [x1 - 3.1, x1]
   ]
   const bays = [
     [x0 + 1.2, -14.2],
-    [-13.0, x1 - 0.3]
+    [-13.0, x1 - 3.1]
   ]
 
   b.add('whitePlaster', x0, x1, 0, top, depth + 0.25, z1)
@@ -302,17 +295,39 @@ function balconyNeighbor(b) {
         }
       })
     })
+    // Balcones de vidrio ahumado con frente curvo, segmentados para
+    // conservar el agrupado de geometrías por material de toda la cuadra.
     for (const [a, c] of bays) {
-      addGlassRailing(b, {
-        from: a,
-        to: c,
-        bottom: y0,
-        plane: 0.06,
-        height: 1.0,
-        glassMaterial: 'glassRailing',
-        capMaterial: 'frameDark'
-      })
+      const count = 8
+      const step = (c - a) / count
+      const edge = (i) => -0.85 * Math.sin((Math.PI * i) / count)
+      for (let i = 0; i < count; i++) {
+        const x = a + (i + 0.5) * step
+        const z = (edge(i) + edge(i + 1)) / 2
+        const dz = edge(i + 1) - edge(i)
+        const half = Math.hypot(step, dz) / 2
+        const angle = -Math.atan2(dz, step)
+        b.add('greyConcrete', a + i * step, a + (i + 1) * step, y0 - 0.22, y0, z, 0)
+        b.add('frameDark', x - half, x + half, y0 - 0.23, y0, z - 0.05, z + 0.05, angle)
+        b.add('glass', x - half, x + half, y0, y0 + 1, z - 0.018, z + 0.018, angle)
+        b.add('frameDark', x - half, x + half, y0 + 1, y0 + 1.06, z - 0.03, z + 0.03, angle)
+      }
     }
+    shutteredWindow(
+      b,
+      { from: x1 - 2.65, to: x1 - 0.5, bottom: y0 + 0.88, top: y0 + 2.26 },
+      {
+        face: -0.16,
+        inward: 1,
+        seed: hash(n + 0.7),
+        room: {
+          roomFloor: y0,
+          roomCeiling: y0 + 2.75,
+          depth: 3,
+          kind: PANE_KIND.home + NEIGHBOR_PANE
+        }
+      }
+    )
 
     // Contrafrente: ventanas chicas sobre el muro blanco (vista desde Peredo)
     for (let k = 0; k < 4; k++) {
@@ -490,7 +505,8 @@ function peredoNeighbors(b) {
 }
 
 export function buildNeighbors(b) {
-  b.building(() => beigeNeighbor(b))
+  b.building(() => smallHouse(b))
+  b.building(() => belgranoNeighbor(b))
   b.building(() => balconyNeighbor(b))
   peredoNeighbors(b)
 }

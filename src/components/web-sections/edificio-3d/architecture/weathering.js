@@ -53,6 +53,16 @@ const FRAGMENT_BODY = /* glsl */ `
   // ±6 % de tono en las manchas y hasta 14 % más oscuro en las chorreaduras
   float grime = 1.0 - uWeather * (0.12 * (blotch - 0.5) + 0.14 * drip);
   diffuseColor.rgb *= grime;
+  #ifdef VIVRA_BLOCK
+    // Juntas de mampostería según la elevación de fachada. Se desvanecen
+    // antes de ocupar menos de un píxel para evitar moiré durante el vuelo.
+    vec2 blockUV=planar / vec2(.4,.2);
+    vec2 fw=max(fwidth(blockUV),vec2(.001));
+    vec2 seam=abs(fract(blockUV+.5)-.5);
+    vec2 mortar=1.-smoothstep(vec2(.006),vec2(.018)+fw*.5,seam);
+    mortar*=1.-smoothstep(vec2(.09),vec2(.52),fw);
+    diffuseColor.rgb *= 1.-.47*max(mortar.x,mortar.y);
+  #endif
 }
 `
 

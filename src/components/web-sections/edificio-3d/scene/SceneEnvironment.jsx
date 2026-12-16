@@ -1,5 +1,7 @@
 import { Environment, Lightformer, Sky } from '@react-three/drei'
 
+import { Atmosphere } from './Atmosphere'
+
 function SkyDome({ sky, distance }) {
   return (
     <Sky
@@ -24,7 +26,7 @@ export function SceneEnvironment({ preset }) {
   const { sky, environment, fog, fogRange } = preset
   return (
     <>
-      <SkyDome sky={sky} distance={4000} />
+      <Atmosphere preset={preset} />
       <fog attach="fog" args={[fog, ...fogRange]} />
       {environment.file ? (
         <Environment

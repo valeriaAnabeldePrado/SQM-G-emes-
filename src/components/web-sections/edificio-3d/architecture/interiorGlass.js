@@ -100,13 +100,49 @@ vec3 paneInterior() {
   // De día la habitación se ve oscura contra el exterior; de noche se encienden
   // más ambientes y la luz artificial pasa a dominar
   float daylight = (0.05 + 0.17 * exp(-hit.z * 0.7)) * (1.0 - 0.9 * uNight);
-  float litChance = neighbor ? mix(0.86, 0.64, uNight) : mix(0.78, 0.38, uNight);
+  float litChance = neighbor ? mix(0.86, 0.64, uNight) : mix(0.72, 0.24, uNight);
   float lit = (shop || office) ? 1.0 : step(litChance, paneHash(s * 21.7));
   // Las oficinas trabajan con la luz prendida: de día se ven cálidas detrás de
   // los paneles, como el local de PB, y el bloque gana presencia frente al barrio
   vec3 lamp = vec3(1.0, 0.78, 0.52) * (shop ? 0.85 : office ? 0.65 : 0.5) * (1.0 + 0.25 * uNight);
   if (neighbor) lamp *= 0.65;
-  col *= daylight + lit * lamp;
+  // Temperatura y nivel de luz independientes por ambiente. La luz de
+  // techo pierde intensidad en los encuentros de pared, piso y cielorraso.
+  lamp *= mix(vec3(1.32,.78,.47),vec3(1.08,1.,.95),paneHash(s*11.9));
+  float corner = min(halfW-abs(hit.x),depth-hit.z);
+  float vertical = min(hit.y-floorY,ceilY-hit.y);
+  float edge = (t == ty) ? corner : min(vertical,(t == tx) ? depth-hit.z : halfW-abs(hit.x));
+  float contact = .6 + .4*smoothstep(0.,.46,edge);
+  float pool = 1.0 / (1.0+.31*dot(hit.xz-vec2(.0,depth*.56),hit.xz-vec2(.0,depth*.56)));
+  col *= contact * (daylight + lit * lamp * (.7+.85*pool));
+  if(t == ty && d.y > 0. && !shop && !office){
+    float fixture = length(hit.xz-vec2(.0,depth*.56));
+    col += lamp * lit * (1.-smoothstep(.08,.14,fixture))*3.;
+  }
+
+  // Paños de gran formato: listones, barra, estantes y luminarias colgantes.
+  // Se proyectan en planos a distintas profundidades para que haya paralaje.
+  if ((office || shop) && !neighbor && w > 3.0) {
+    vec3 bar = p + d * (1.55/d.z);
+    vec3 lightPos = p + d * (.88/d.z);
+    vec3 back = p + d * (2.6/d.z);
+    float barY = bar.y-floorY;
+    if (abs(back.x)<w*.55 && back.y<ceilY && back.y>floorY) {
+      float slat = smoothstep(.04,.14,fract(back.x*8.));
+      col *= mix(vec3(.25,.15,.09),vec3(.68,.54,.38),slat);
+      if(abs(back.x)<w*.31 && back.y-floorY>1.15 && back.y-floorY<1.85){
+        col=vec3(.06,.047,.033);
+        if(fract((back.y-floorY)*3.)<.09) col=lamp*1.6;
+      }
+    }
+    if(abs(bar.x)<w*.39 && barY>0. && barY<1.04) {
+      col=barY>.94 ? vec3(.38,.31,.23) : vec3(.085,.05,.032);
+    }
+    float lampX=abs(mod(lightPos.x+.57,1.14)-.57);
+    float lampY=ceilY-lightPos.y;
+    if(abs(lightPos.x)<w*.4 && lampY>0. && lampY<.64 && lampX<.012) col=vec3(.022);
+    if(abs(lightPos.x)<w*.4 && length(vec2(lampX,lampY-.64))<.092) col=lamp*4.;
+  }
 
   // Cortinas y rollers de las viviendas, con un tono de tela por paño
   if (kind < 1.5) {
@@ -139,7 +175,14 @@ vec3 paneInterior() {
       }
     }
   }
-  return col;
+  // Reflejo del horizonte sobre el vidrio a ras de fachada. La parte
+  // superior refleja el cielo y las bandas de la losa recortan su intensidad.
+  float horizon = exp(-abs(rd.y-.015)*6.);
+  vec3 reflected = mix(vec3(.09,.16,.25), vec3(.52,.37,.25), horizon);
+  float reveal = smoothstep(0.,.12,min(vPaneUv.x,1.-vPaneUv.x)*w);
+  float ceilingShadow = smoothstep(.0,.34,ceilY-p.y);
+  float outdoorShade = mix(.58,1.,ceilingShadow) * mix(.75,1.,uNight);
+  return col * outdoorShade * (.74 + .26*reveal) + reflected * (.45+.38*abs(rd.x)) * (1.-.93*uNight);
 }
 `
 
@@ -156,7 +199,7 @@ export function createInteriorGlassMaterial() {
     color: '#000000',
     roughness: 0.04,
     metalness: 0,
-    envMapIntensity: 1.2
+    envMapIntensity: 1.65
   })
   // uNight (0 = día, 1 = noche) se comparte con todos los programas compilados
   const uniforms = { uNight: { value: 0 } }

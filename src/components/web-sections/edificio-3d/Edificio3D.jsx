@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
-import gsap from 'gsap'
 import { useAvailability } from './interiors/useAvailability'
 import { QUALITY_TIERS, initialQuality } from './scene/quality'
 import { Scene } from './scene/Scene'
-import { HOUR_RANGE, TIMES, skyState } from './scene/timeOfDay'
-import { ENTRY_HOUR, ENTRY_VIEW } from './scene/views'
+import { ENTRY_VIEW } from './scene/views'
 import { Fallback } from './ui/Fallback'
 import { CODE_SHARE, LoadingScreen } from './ui/LoadingScreen'
 import { Overlay } from './ui/Overlay'
@@ -20,85 +18,17 @@ function supportsWebGL2() {
   }
 }
 
-const TODAY = new Date()
+// Luz fija: sol de la mañana sobre la fachada, el lateral en sombra. La fecha
+// también es fija para que no cambie con la estación. `?hora=17.5` para probar otra.
+const LIGHT_DATE = new Date(2026, 11, 15)
+const LIGHT_HOUR = Number.parseFloat(new URLSearchParams(window.location.search).get('hora')) || 10
 
-/** Hora inicial: `?hora=dia|atardecer|noche` o `?hora=19.5`; si no, ENTRY_HOUR. */
-function initialHour() {
-  const requested = new URLSearchParams(window.location.search).get('hora')
-  if (requested in TIMES) return TIMES[requested].hour(TODAY)
-  const value = Number.parseFloat(requested)
-  if (value >= HOUR_RANGE[0] && value <= HOUR_RANGE[1]) return value
-  return ENTRY_HOUR
-}
-
-const INVITE_SECONDS = 5
-const GUIDE_SECONDS = 7
-const PLAY_SPEED = 0.9 // horas por segundo al reproducir el día
-const TIME_TRANSITION = 2.6 // s
+const GUIDE_SECONDS = 4
 
 /** Reconstrucción 3D procedural del edificio (ruta /edificio-3d). */
 export default function Edificio3D() {
   const rig = useRef(null)
   const [view, setView] = useState(ENTRY_VIEW)
-  const [hour, setHour] = useState(initialHour)
-  const [playing, setPlaying] = useState(false)
-  const hourTween = useRef(null)
-
-  // Los atajos llevan el sol hasta su hora con una animación (se ve moverse).
-  // Tiempo de reloj, no el de GSAP: en equipos lentos dura igual, con menos cuadros.
-  const goToTime = useCallback(
-    (id) => {
-      setPlaying(false)
-      hourTween.current?.kill()
-      const from = hour
-      const to = TIMES[id].hour(TODAY)
-      const start = performance.now()
-      let frame
-      const tick = (now) => {
-        const t = Math.min(1, (now - start) / (TIME_TRANSITION * 1000))
-        setHour(from + (to - from) * gsap.parseEase('power2.inOut')(t))
-        if (t < 1) frame = requestAnimationFrame(tick)
-      }
-      frame = requestAnimationFrame(tick)
-      hourTween.current = { kill: () => cancelAnimationFrame(frame) }
-    },
-    [hour]
-  )
-  const setHourManual = useCallback((h) => {
-    hourTween.current?.kill()
-    setPlaying(false)
-    setHour(h)
-  }, [])
-
-  // Reproducir: el día avanza hasta el final de la barra
-  useEffect(() => {
-    if (!playing) return
-    let frame
-    let last = performance.now()
-    const tick = (now) => {
-      const dt = (now - last) / 1000
-      last = now
-      setHour((h) => {
-        const next = h + dt * PLAY_SPEED
-        if (next >= HOUR_RANGE[1]) {
-          setPlaying(false)
-          return HOUR_RANGE[1]
-        }
-        return next
-      })
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [playing])
-  useEffect(() => () => hourTween.current?.kill(), [])
-  const togglePlay = useCallback(() => {
-    hourTween.current?.kill()
-    setPlaying((p) => {
-      if (!p && hour >= HOUR_RANGE[1] - 0.05) setHour(HOUR_RANGE[0])
-      return !p
-    })
-  }, [hour])
   const [isMobile] = useState(() => window.innerWidth < 768)
   const [quality, setQuality] = useState(initialQuality)
   // Equipo sin aceleración o que ni en calidad mínima mueve la escena
@@ -124,12 +54,7 @@ export default function Edificio3D() {
   const { progress: assets } = useProgress()
   const [ready, setReady] = useState(false)
   const onReady = useCallback(() => setReady(true), [])
-  // Al entrar, el selector de pisos invita a elegir unidad unos segundos
-  const [invite, setInvite] = useState(false)
   const container = useRef(null)
-  useEffect(() => {
-    if (ready) setInvite(true)
-  }, [ready])
 
   // Guía de gestos (girar, elegir un piso): al terminar el recorrido, hasta
   // el primer toque o GUIDE_SECONDS
@@ -149,9 +74,9 @@ export default function Edificio3D() {
     }
   }, [guide])
 
-  // Al entrar la cámara gira de las oficinas a la vista aérea (ver tour.js),
+  // Al entrar la cámara se aleja de la terraza a la vista aérea (ver tour.js),
   // salvo con "reducir movimiento" del sistema. Cualquier toque, rueda o tecla
-  // (arrastrar, un piso, un botón, la hora) la deja quieta.
+  // (arrastrar, un piso, un botón) la deja quieta.
   useEffect(() => {
     if (!ready) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -175,13 +100,6 @@ export default function Edificio3D() {
       window.removeEventListener('keydown', stop, true)
     }
   }, [ready])
-
-  useEffect(() => {
-    if (!invite) return
-    const id = setTimeout(() => setInvite(false), INVITE_SECONDS * 1000)
-    return () => clearTimeout(id)
-  }, [invite])
-  const dismissInvite = useCallback(() => setInvite(false), [])
 
   const selectUnit = useCallback((next) => {
     setUnit(next)
@@ -213,8 +131,14 @@ export default function Edificio3D() {
   return (
     <div
       ref={container}
-      className="relative h-screen h-[100svh] w-full overflow-hidden bg-[#d6dee4]"
+      className="vivra-viewer relative h-screen h-[100svh] w-full overflow-hidden bg-[#d6dee4]"
     >
+      {import.meta.env.DEV && new URLSearchParams(window.location.search).has('medir') && (
+        <output
+          className="pointer-events-none absolute left-2 top-1/2 z-50 bg-black text-white"
+          id="vivra-performance"
+        />
+      )}
       <Canvas
         // Contexto de apilado propio: las letras de las unidades (Html) quedan
         // debajo de la interfaz y no tapan las barras
@@ -244,8 +168,8 @@ export default function Edificio3D() {
           quality={quality}
           onTooSlow={() => setTooSlow(true)}
           onReady={onReady}
-          date={TODAY}
-          hour={hour}
+          date={LIGHT_DATE}
+          hour={LIGHT_HOUR}
           floor={floor}
           hoverFloor={hoverFloor}
           onHoverFloor={setHoverFloor}
@@ -260,12 +184,6 @@ export default function Edificio3D() {
       <Overlay
         view={view}
         onView={goTo}
-        hour={hour}
-        onHour={setHourManual}
-        onTime={goToTime}
-        playing={playing}
-        onTogglePlay={togglePlay}
-        night={skyState(TODAY, hour).night}
         floor={floor}
         onFloor={openFloor}
         onHoverFloor={setHoverFloor}
@@ -275,9 +193,7 @@ export default function Edificio3D() {
         lowContext={lowContext}
         onToggleLowContext={toggleLowContext}
         planTurn={planTurn}
-        invite={invite}
         guide={guide}
-        onInviteSeen={dismissInvite}
       />
       <LoadingScreen
         progress={Math.min(99, CODE_SHARE + ((100 - CODE_SHARE) * assets) / 100)}

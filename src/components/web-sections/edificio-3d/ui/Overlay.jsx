@@ -5,13 +5,15 @@ import { STATUS } from '../interiors/status'
 import { getFloor } from '../interiors/catalog'
 import { FloorPicker } from './FloorPicker'
 import { GestureGuide } from './GestureGuide'
-import { TimeBar } from './TimeBar'
 import { UnitPanel } from './UnitPanel'
+import { ProjectGallery } from './ProjectGallery'
+import { UnitBrowser } from './UnitBrowser'
 import './overlay.css'
 
 const VIEWS = [
   { id: 'general', label: 'General' },
   { id: 'frente', label: 'Frente' },
+  { id: 'terraza', label: 'Terraza' },
   { id: 'contrafrente', label: 'Oficinas' },
   { id: 'aerea', label: 'Aérea' }
 ]
@@ -39,7 +41,7 @@ function Loading() {
 function FloorBar({ floor, onExit }) {
   const { label } = getFloor(floor)
   return (
-    <div className="edificio-fade-in pointer-events-auto absolute bottom-[15.25rem] left-1/2 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-white/90 py-1.5 pl-4 pr-1.5 shadow-sm backdrop-blur-md md:bottom-[8.75rem]">
+    <div className="vivra-floorbar edificio-fade-in pointer-events-auto absolute bottom-[15.25rem] left-1/2 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-white/90 py-1.5 pl-4 pr-1.5 shadow-sm backdrop-blur-md md:bottom-[8.75rem]">
       <span className="whitespace-nowrap text-sm font-medium text-darck">{label}</span>
       <span className="hidden items-center gap-3 text-[11px] text-darck/70 sm:flex">
         {[STATUS.disponible, STATUS.vendida].map(({ color, label: text }) => (
@@ -63,12 +65,6 @@ function FloorBar({ floor, onExit }) {
 export function Overlay({
   view,
   onView,
-  hour,
-  onHour,
-  onTime,
-  playing,
-  onTogglePlay,
-  night,
   floor,
   onFloor,
   onHoverFloor,
@@ -78,40 +74,26 @@ export function Overlay({
   lowContext,
   onToggleLowContext,
   planTurn,
-  invite,
-  onInviteSeen,
   guide = false
 }) {
   return (
     <>
       <Loading />
       {guide && floor == null ? <GestureGuide /> : null}
-      <header className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-4 md:flex-nowrap md:gap-3 md:p-6">
-        <div className="pointer-events-auto rounded-2xl bg-white/80 px-4 py-3 shadow-sm backdrop-blur-md">
-          <Link to="/" className="text-xs text-darck/60 transition-colors hover:text-one">
-            ← Volver al inicio
-          </Link>
-          <h1 className="font-coco text-lg leading-tight text-darck md:text-xl">VIVRA Güemes</h1>
-          <span className="block whitespace-nowrap text-[11px] text-darck/70 md:text-xs">
-            Av. Pueyrredón 377 · Córdoba
-          </span>
-        </div>
-        <div className="pointer-events-auto flex w-full flex-col items-stretch gap-2 md:w-auto md:items-end">
-          <button
-            type="button"
-            onClick={() => onView('general')}
-            // En celulares "General" (barra de vistas) ya cumple esta función
-            className="hidden whitespace-nowrap rounded-full bg-darck/85 px-4 py-2 text-xs text-white shadow-sm backdrop-blur-md transition-colors hover:bg-darck md:block"
-          >
-            Restablecer vista
-          </button>
-          <TimeBar
-            hour={hour}
-            onHour={onHour}
-            onTime={onTime}
-            playing={playing}
-            onTogglePlay={onTogglePlay}
-          />
+      <div className="vivra-shade" aria-hidden />
+      <header className="vivra-header">
+        <div className="vivra-brand">
+          <Link to="/">← Volver al inicio</Link>
+          <h1>
+            VIVRA <span>Güemes</span>
+          </h1>
+          <span>Av. Pueyrredón 377 · Córdoba</span>
+          {floor == null && (
+            <>
+              <UnitBrowser availability={availability} onFloor={onFloor} />
+              <ProjectGallery view={view} onView={onView} />
+            </>
+          )}
         </div>
       </header>
 
@@ -120,8 +102,6 @@ export function Overlay({
         onFloor={onFloor}
         onHover={onHoverFloor}
         availability={availability}
-        invite={invite}
-        onInviteSeen={onInviteSeen}
       />
       {floor == null ? null : <FloorBar floor={floor} onExit={() => onFloor(null)} />}
       <UnitPanel
@@ -134,7 +114,7 @@ export function Overlay({
 
       <nav
         aria-label="Vistas del edificio"
-        className="absolute bottom-36 left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-white/80 p-1 shadow-sm backdrop-blur-md md:bottom-8"
+        className="vivra-nav absolute bottom-36 left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-white/80 p-1 shadow-sm backdrop-blur-md md:bottom-8"
       >
         {VIEWS.map(({ id, label }) => (
           <button
@@ -151,32 +131,18 @@ export function Overlay({
         ))}
       </nav>
 
-      {/* Se arranca con el entorno bajo: "Generar entorno" levanta el barrio a
-          su altura real y "Bajar entorno" lo vuelve a bajar. En celulares va
-          debajo del encabezado (abajo están los pisos). */}
-      <button
-        type="button"
-        onClick={onToggleLowContext}
-        aria-pressed={!lowContext}
-        title={
-          lowContext
-            ? 'Levantar los edificios de alrededor a su altura real'
-            : 'Bajar los edificios de alrededor'
-        }
-        className={`edificio-fade-in absolute left-1/2 top-[13.5rem] -translate-x-1/2 flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-medium shadow-md backdrop-blur-md transition-colors md:bottom-[5.5rem] md:top-auto ${
-          lowContext ? 'bg-one text-white hover:bg-one/90' : 'bg-white/85 text-darck hover:bg-white'
-        }`}
-      >
-        {lowContext ? <FiLayers aria-hidden="true" /> : <FiChevronsDown aria-hidden="true" />}
-        {lowContext ? 'Generar entorno' : 'Bajar entorno'}
-      </button>
+      <div className="vivra-actions">
+        <button type="button" onClick={onToggleLowContext} aria-pressed={!lowContext}>
+          {lowContext ? <FiLayers aria-hidden /> : <FiChevronsDown aria-hidden />}
+          {lowContext ? 'Ver barrio' : 'Destacar VIVRA'}
+        </button>
+        <button type="button" onClick={() => onView('general')}>
+          Restablecer vista
+        </button>
+      </div>
 
       {/* span y no p: App.css fija el tamaño de todos los <p> */}
-      <span
-        className={`pointer-events-none absolute bottom-3 left-3 max-w-[55vw] text-[10px] leading-tight md:max-w-none ${
-          night > 0.5 ? 'text-white/60' : 'text-darck/60'
-        }`}
-      >
+      <span className="vivra-credit pointer-events-none absolute bottom-3 left-3 max-w-[55vw] text-[10px] leading-tight md:max-w-none text-darck/60">
         Modelo aproximado según planos y renders · © OpenStreetMap contributors
       </span>
     </>

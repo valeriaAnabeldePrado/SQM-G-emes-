@@ -52,19 +52,24 @@ export function LoadingScreen({ progress, done = false }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent}
-      className={`absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#d6dee4] transition-opacity duration-500 ${
+      className={`absolute inset-0 z-[60] flex flex-col items-center justify-center bg-[#1e2529] text-[#fff9ef] transition-opacity duration-500 ${
         done ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
-      <span className="font-coco text-2xl text-darck">VIVRA Güemes</span>
-      <span className="mt-1 text-xs text-darck/60">Cargando el modelo 3D</span>
-      <div className="mt-5 h-1.5 w-56 overflow-hidden rounded-full bg-darck/10">
+      <span className="mb-5 text-[10px] uppercase tracking-[.35em] opacity-75">
+        Av. Pueyrredón 377
+      </span>
+      <span className="text-4xl tracking-tight md:text-5xl">
+        VIVRA <i style={{ fontFamily: 'Georgia,serif' }}>Güemes</i>
+      </span>
+      <span className="mt-6 text-xs opacity-75">Preparando el recorrido</span>
+      <div className="mt-4 h-[2px] w-56 overflow-hidden rounded-full bg-white/15">
         <div
-          className="h-full rounded-full bg-darck"
+          className="h-full rounded-full bg-[#edbfa0]"
           style={{ width: `${percent}%`, transition: 'width 120ms linear' }}
         />
       </div>
-      <span className="mt-2 text-xs tabular-nums text-darck/70">{percent}%</span>
+      <span className="mt-2 text-xs tabular-nums opacity-75">{percent}%</span>
     </div>
   )
 }

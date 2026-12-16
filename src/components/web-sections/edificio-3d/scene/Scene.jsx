@@ -1,5 +1,5 @@
 import { memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { BakeShadows, Bvh } from '@react-three/drei'
+import { BakeShadows, Bvh, Html } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
@@ -149,7 +149,12 @@ export function Scene({
           <SectionCap />
           <MemoUrbanContext night={preset.night} showFar={far} low={lowContext} />
         </MaterialsProvider>
-        <MemoStreetLabels night={preset.night} />
+        {!lowContext && floor == null && hoverFloor == null && (
+          <Html position={[0, 38, -1.1]} zIndexRange={[6, 0]} className="pointer-events-none">
+            <span className="vivra-pin">VIVRA</span>
+          </Html>
+        )}
+        {!lowContext && <MemoStreetLabels night={preset.night} />}
         <FloorHighlight id={hoverFloor === floor ? null : hoverFloor} availability={availability} />
         {floor == null ? null : (
           <Suspense fallback={null}>

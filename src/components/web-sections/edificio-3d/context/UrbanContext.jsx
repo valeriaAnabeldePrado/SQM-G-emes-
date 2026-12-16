@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
 import gsap from 'gsap'
 import * as THREE from 'three'
@@ -7,6 +7,8 @@ import { createBoxList } from '../architecture/boxes'
 import { MergedBoxes } from '../architecture/MergedBoxes'
 import { MaterialsContext, useMaterials } from '../architecture/materialsContext'
 import { addBuildingBounds } from '../architecture/buildingBounds'
+import { bakeGroundShade } from '../architecture/groundShade'
+import { HALF } from '../buildings/vivra-guemes/config'
 import {
   CONTEXT_FULL_HEIGHT,
   corridor,
@@ -19,12 +21,13 @@ import { Canada } from './Canada'
 import contextData from './contextData.json'
 import { buildNeighbors } from './neighbors'
 import { Pocito } from './Pocito.jsx'
+import { buildRoofDetails } from './roofDetails'
 import { replacesPocitoVolume } from './pocito.js'
 import { Plaza } from './Plaza.jsx'
 import { insidePlaza } from './plaza.js'
 import { StreetLights } from './StreetLights'
 import { SIDEWALK_HEIGHT, STREETS, STREET_LENGTH, crossings, segmentsBetween } from './streets'
-import { StreetProps } from './StreetProps'
+import { StreetProps, treeLayout } from './StreetProps'
 
 const GROUND = -SIDEWALK_HEIGHT
 
@@ -80,6 +83,27 @@ function buildNeighborList() {
   const b = createBoxList()
   buildNeighbors(b)
   return b
+}
+
+// Los mismos edificios que se dibujan (ver ContextBuildings)
+const isDrawn = (building) =>
+  !replacesPocitoVolume(building) && !insidePlaza(building) && !centroidIn(building, PEREDO_FRONT)
+
+/** Huellas en planta para la sombra de apoyo: barrio, linderos y la torre. */
+function shadeFootprints() {
+  const rect = (x0, x1, z0, z1) => [
+    [x0, z0],
+    [x1, z0],
+    [x1, z1],
+    [x0, z1]
+  ]
+  const neighbors = new Set(buildNeighborList().items.map((item) => item.building))
+  neighbors.delete(undefined)
+  return [
+    ...contextData.buildings.filter(isDrawn).map((building) => building.p),
+    ...[...neighbors].map(({ min, max }) => rect(min[0], max[0], min[2], max[2])),
+    rect(-HALF, HALF, 0, 19.6)
+  ]
 }
 
 /**
@@ -173,15 +197,26 @@ function centroidIn({ p }, { x0, x1, z0, z1 }) {
   return x > x0 && x < x1 && z > z0 && z < z1
 }
 
-/** Altura con la que se dibuja: la manzana de enfrente queda baja. */
+// Locales bajos a continuación de la torre de ladrillo (IMG_9628).
+const BELGRANO_SHOPS = { x0: 29, x1: 53, z0: 0, z1: 19 }
 function displayHeight(building) {
-  return centroidIn(building, FRONT_BLOCK) ? Math.min(building.h, LOW_HEIGHT) : building.h
+  const low = centroidIn(building, FRONT_BLOCK) || centroidIn(building, BELGRANO_SHOPS)
+  return low ? Math.min(building.h, LOW_HEIGHT) : building.h
 }
 
 // Tonos de fachada y techo para que el barrio no sea una maqueta uniforme:
 // revoques claros variados; techos de membrana, losa, tejas y chapa (galpones).
-const FACADE_TONES = ['#ffffff', '#f1e6d4', '#e4e4e4', '#dccfc2', '#f4eee4', '#cfc8be']
-const ROOF_TONES = ['#a9a49c', '#bdb8b0', '#8e8a85', '#a5806a', '#c8c5bf']
+const FACADE_TONES = [
+  '#f3ede2',
+  '#e3c9a4',
+  '#c98d6b',
+  '#d8d5cf',
+  '#efdcb8',
+  '#b9aea0',
+  '#f7f5f0',
+  '#d6a98a'
+]
+const ROOF_TONES = ['#8f8a82', '#c4bfb4', '#6f6b66', '#b5654a', '#d6d2c8', '#a4543f', '#9c968c']
 const SHED_ROOF = '#9aa3a8'
 
 /** Prisma de un edificio del contexto: [techo, laterales] pintados, con sus bounds. */
@@ -220,8 +255,7 @@ function ContextBuildings({ showFar }) {
     // Por sector y nivel de detalle: cerca (con textura y sombras) / lejos
     const groups = new Map()
     contextData.buildings.forEach((building, i) => {
-      if (replacesPocitoVolume(building) || insidePlaza(building)) return
-      if (centroidIn(building, PEREDO_FRONT)) return
+      if (!isDrawn(building)) return
       const { p, far } = building
       const h = displayHeight(building)
       const { area, cx, cz } = footprint(p)
@@ -274,7 +308,7 @@ function ContextBuildings({ showFar }) {
 
 /**
  * Baja (o sube) el entorno con una animación: el corte va de arriba de todo a
- * LOW_HEIGHT; los edificios de OSM y Pocito se recortan y los linderos se
+ * LOW_HEIGHT; los edificios cercanos se recortan y los linderos se
  * hunden. Las sombras están horneadas (BakeShadows): se recalculan
  * mientras dura.
  */
@@ -323,6 +357,42 @@ function useContextHeight(low) {
   }, [low, gl, invalidate])
 }
 
+/** Parapetos, tanques y aires sobre los techos cercanos (una sola malla). */
+function RoofDetails() {
+  const materials = useMaterials()
+  const depth = useMemo(() => createContextDepthMaterial('ride'), [])
+  const geometry = useMemo(
+    () =>
+      buildRoofDetails(
+        contextData.buildings
+          .filter((building) => !building.far && isDrawn(building))
+          .map((building) => {
+            const h = displayHeight(building)
+            const shed = footprint(building.p).area > 700 && h <= 9
+            return { p: building.p, h, clutter: !shed }
+          })
+      ),
+    []
+  )
+  useEffect(
+    () => () => {
+      depth.dispose()
+      geometry?.dispose()
+    },
+    [depth, geometry]
+  )
+  if (!geometry) return null
+  return (
+    <mesh
+      geometry={geometry}
+      material={materials.contextRoofDetail}
+      customDepthMaterial={depth}
+      castShadow
+      receiveShadow
+    />
+  )
+}
+
 /** Suelo del barrio (veredas), con el recorte de La Cañada entre puentes. */
 function Ground() {
   const materials = useMaterials()
@@ -356,12 +426,12 @@ function Ground() {
 /**
  * Barrio alrededor del edificio. Con `low` (entorno bajo) todos los edificios
  * de alrededor bajan a LOW_HEIGHT para ver mejor VIVRA: los de OSM se
- * recortan, los linderos se hunden con su arquitectura y Pocito se recorta como
- * el resto. Calles, árboles, la plaza y los faroles no cambian.
+ * recortan, los linderos se hunden con su arquitectura y se conserva el horizonte lejano. Calles, árboles, la plaza y los faroles no cambian.
  */
 export function UrbanContext({ night = 0, showFar = true, low = false }) {
   const streets = useMemo(buildStreets, [])
   useContextHeight(low)
+  useLayoutEffect(() => bakeGroundShade(shadeFootprints(), treeLayout()), [])
   return (
     <group name="contexto-urbano">
       <Ground />
@@ -370,6 +440,7 @@ export function UrbanContext({ night = 0, showFar = true, low = false }) {
       <Neighbors />
       {/* En calidad baja el barrio lejano no se dibuja */}
       <ContextBuildings showFar={showFar} />
+      {showFar && <RoofDetails />}
       <Pocito />
       <Plaza />
       <StreetProps />

@@ -30,7 +30,7 @@ LOT_DEPTH = 40.5
 # sobre Pueyrredón y sobre Peredo; ver context/neighbors.js)
 CLEAR_RECTS = [
     (-LOT_HALF_W, LOT_HALF_W, -1.0, LOT_DEPTH + 0.5),
-    (LOT_HALF_W, 22.0, -1.0, 23.0),
+    (LOT_HALF_W, 29.0, -1.0, 23.0),  # casa (10 m) + torre hacia Belgrano
     (-21.5, -LOT_HALF_W, -1.0, 22.0),
     (-29.6, -LOT_HALF_W, 22.0, LOT_DEPTH + 1.0),  # hasta la línea municipal sobre Alvear
     (LOT_HALF_W, 20.5, 23.0, LOT_DEPTH + 1.0),

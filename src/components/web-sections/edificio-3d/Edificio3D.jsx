@@ -124,6 +124,15 @@ export default function Edificio3D() {
     [goTo]
   )
 
+  // Desde la lista de disponibles: abre el piso con la unidad ya elegida
+  const openUnit = useCallback(
+    (id, next) => {
+      openFloor(id)
+      setUnit({ ...next, floor: id })
+    },
+    [openFloor]
+  )
+
   if (!webgl) return <Fallback reason="unsupported" />
   if (contextLost) return <Fallback reason="lost" />
   if (tooSlow) return <Fallback reason="slow" onContinue={showAnyway} />
@@ -189,6 +198,7 @@ export default function Edificio3D() {
         onHoverFloor={setHoverFloor}
         unit={unit}
         onUnit={setUnit}
+        onOpenUnit={openUnit}
         availability={availability}
         lowContext={lowContext}
         onToggleLowContext={toggleLowContext}

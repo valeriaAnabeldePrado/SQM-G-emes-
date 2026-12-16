@@ -70,6 +70,7 @@ export function Overlay({
   onHoverFloor,
   unit,
   onUnit,
+  onOpenUnit,
   availability,
   lowContext,
   onToggleLowContext,
@@ -90,7 +91,7 @@ export function Overlay({
           <span>Av. Pueyrredón 377 · Córdoba</span>
           {floor == null && (
             <>
-              <UnitBrowser availability={availability} onFloor={onFloor} />
+              <UnitBrowser availability={availability} onFloor={onFloor} onUnit={onOpenUnit} />
               <ProjectGallery view={view} onView={onView} />
             </>
           )}

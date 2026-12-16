@@ -4,7 +4,6 @@ import front from '../../../../assets/banner/bannerOk.png'
 import pool from '../../../../assets/section-six/piletaOk.png'
 import grill from '../../../../assets/section-six/quincho.png'
 import offices from '../../../../assets/section-six/frenteTwoOk.png'
-import living from '../../../../assets/section-six/livingok.jpg'
 
 // Se cargan al abrir cada vista. Son referencias del proyecto, no fotos de obra.
 const scenes = [
@@ -32,13 +31,6 @@ const scenes = [
     title: 'Oficinas',
     src: offices,
     detail: 'Acceso independiente por Ángelo de Peredo.'
-  },
-  {
-    view: 'interior',
-    title: 'Interior',
-    src: '/edificio-3d/interior.mp4',
-    detail:
-      'Recorrido ilustrativo de una unidad. Pisos símil madera y aberturas de aluminio anodizado.'
   }
 ]
 
@@ -68,7 +60,6 @@ export function ProjectGallery({ view, onView }) {
         onClose={() => setIndex(null)}
         aria-label="Renders de VIVRA"
         onKeyDown={(e) => {
-          if (e.target.tagName === 'VIDEO') return
           if (e.key === 'ArrowLeft') step(-1)
           if (e.key === 'ArrowRight') step(1)
         }}
@@ -85,48 +76,34 @@ export function ProjectGallery({ view, onView }) {
               </button>
             </div>
             <div className="vivra-gallery-stage">
-              {scene.view === 'interior' ? (
-                <video
-                  controls
-                  muted
-                  playsInline
-                  autoPlay={!window.matchMedia('(prefers-reduced-motion: reduce)').matches}
-                  aria-label="Recorrido interior ilustrativo"
-                  poster={living}
-                  src={scene.src}
-                />
-              ) : (
-                <img
-                  key={scene.src}
-                  src={scene.src}
-                  alt={'Render del proyecto · ' + scene.title}
-                  onTouchStart={(e) => {
-                    touch.current = e.touches[0].clientX
-                  }}
-                  onTouchEnd={(e) => {
-                    const dx = e.changedTouches[0].clientX - touch.current
-                    if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1)
-                  }}
-                />
-              )}
+              <img
+                key={scene.src}
+                src={scene.src}
+                alt={'Render del proyecto · ' + scene.title}
+                onTouchStart={(e) => {
+                  touch.current = e.touches[0].clientX
+                }}
+                onTouchEnd={(e) => {
+                  const dx = e.changedTouches[0].clientX - touch.current
+                  if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1)
+                }}
+              />
             </div>
             <div className="vivra-gallery-foot">
               <div aria-live="polite">
                 <h2>{scene.title}</h2>
                 <span>{scene.detail}</span>
               </div>
-              {scene.view !== 'interior' && (
-                <button
-                  className="vivra-return"
-                  type="button"
-                  onClick={() => {
-                    ref.current.close()
-                    onView(scene.view)
-                  }}
-                >
-                  Ver en 3D <FiArrowUpRight aria-hidden />
-                </button>
-              )}
+              <button
+                className="vivra-return"
+                type="button"
+                onClick={() => {
+                  ref.current.close()
+                  onView(scene.view)
+                }}
+              >
+                Ver en 3D <FiArrowUpRight aria-hidden />
+              </button>
               <button type="button" aria-label="Render anterior" onClick={() => step(-1)}>
                 <FiChevronLeft />
               </button>

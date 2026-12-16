@@ -19,7 +19,7 @@ function seeded(seed) {
 // Árboles: los de cada vereda junto al lote siguen los renders (a los costados
 // del frente, no delante); el resto acompaña el arbolado de la avenida que se ve
 // en la imagen satelital.
-function treeLayout() {
+export function treeLayout() {
   const rand = seeded(42)
   const trees = []
   const street = (z, xs, h, r) => {
@@ -33,9 +33,15 @@ function treeLayout() {
 
   const pu = STREETS.pueyrredon
   const pe = STREETS.peredo
-  street(pu.curbSouth + 0.9, [9.2, -9.6], 11, 3.4)
-  street(pu.curbSouth + 0.9, [...range(18.7, 9.5, 14), ...range(-19.1, -9.5, 14)], 10, 3)
-  street(pu.curbNorth - 1.0, range(-128, 9.5, 28), 9, 2.9)
+  street(pu.curbSouth + 0.9, [6.8, -9.6], 11, 3.4)
+  street(pu.curbSouth + 0.9, [...range(35.7, 9.5, 12), ...range(-19.1, -9.5, 14)], 10, 3)
+  // Dejar libre la cámara peatonal en la vereda de enfrente.
+  street(
+    pu.curbNorth - 1.0,
+    range(-128, 9.5, 28).filter((x) => x < -7 || x > 18),
+    9,
+    2.9
+  )
   street(pe.curbNorth - 0.9, [-9, 9.5], 8, 2.6)
   street(pe.curbNorth - 0.9, [...range(19.5, 10, 10), ...range(-19, -10, 10)], 7.5, 2.4)
   // Enfrente de las oficinas queda un claro: los de x = ±5 tapaban el frente
@@ -87,6 +93,31 @@ const MAX_CARD = 3.2 // m: tarjetas más grandes se notan como "hojas gigantes" 
 const cardsFor = (t) => Math.min(MAX_CARDS, Math.round(CARDS_PER_TREE * Math.pow(t.r / 3, 1.5)))
 
 /**
+ * Volumen de copa sin más triángulos: cada tarjeta se ilumina según su lugar en
+ * la copa (normal desde el centro) y no según su plano, que es al azar.
+ */
+function crownMaterial(base) {
+  const material = base.clone()
+  // Con menos luz propia se lee el lado al sol y el lado en sombra
+  material.emissiveIntensity = 0.5
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute vec3 aCrown;\n' +
+      shader.vertexShader.replace(
+        '#include <defaultnormal_vertex>',
+        '#include <defaultnormal_vertex>\ntransformedNormal = normalize(normalMatrix * aCrown);'
+      )
+    // Doble cara: sin esto el reverso de la tarjeta invierte la normal de la copa
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'
+    )
+  }
+  material.customProgramCacheKey = () => 'tree-crown'
+  return material
+}
+
+/**
  * Árboles con follaje de tarjetas: cada copa son de 55 a 85 planos con un ramillete de
  * hojas con alfa, orientados al azar dentro de un elipsoide. Liviano (dos
  * triángulos por tarjeta) y con sombras recortadas por las hojas.
@@ -105,7 +136,8 @@ function Trees() {
       map: materials.leaves.map,
       alphaTest: materials.leaves.alphaTest
     })
-    return { trunk, card, depth }
+    const leaves = crownMaterial(materials.leaves)
+    return { trunk, card, depth, leaves }
   }, [materials])
   useEffect(
     () => () => Object.values(resources).forEach((resource) => resource.dispose()),
@@ -119,6 +151,8 @@ function Trees() {
     const color = new THREE.Color()
     const rand = seeded(7)
     let index = 0
+    const crown = new Float32Array(totalCards * 3)
+    const normal = new THREE.Vector3()
     trees.forEach((t, i) => {
       const crownY = t.h - t.r * 0.82
       m.compose(new THREE.Vector3(t.x, 0, t.z), q.identity(), new THREE.Vector3(1, crownY, 1))
@@ -130,19 +164,27 @@ function Trees() {
         const u = rand() * Math.PI * 2
         const v = Math.acos(2 * rand() - 1)
         const radius = Math.pow(rand(), 0.35)
+        // Ramas con longitudes distintas para romper la silueta esférica.
+        const spread = 0.93 + 0.22 * Math.sin(3 * u + t.rot) + 0.12 * Math.cos(5 * u - 2 * v)
         const pos = new THREE.Vector3(
-          t.x + Math.sin(v) * Math.cos(u) * t.r * radius,
-          crownY + Math.cos(v) * t.r * 0.78 * radius,
-          t.z + Math.sin(v) * Math.sin(u) * t.r * radius
+          t.x + Math.sin(v) * Math.cos(u) * t.r * radius * spread,
+          crownY + Math.cos(v) * t.r * 0.89 * radius + 0.12 * t.r * Math.sin(3 * u),
+          t.z + Math.sin(v) * Math.sin(u) * t.r * radius * spread
         )
         q.setFromEuler(e.set(rand() * Math.PI, rand() * Math.PI * 2, rand() * Math.PI))
-        const size = Math.min(MAX_CARD, t.r) * (0.95 + rand() * 0.55)
+        const size = Math.min(MAX_CARD, t.r) * (0.72 + rand() * 0.51)
         m.compose(pos, q, new THREE.Vector3(size, size, size))
         leavesRef.current.setMatrixAt(index, m)
-        const shade = 0.5 + rand() * 0.3 + (pos.y - crownY) / (t.r * 5)
+        // Más oscuro hacia adentro y abajo de la copa: llega menos cielo
+        normal.set(pos.x - t.x, pos.y - crownY, pos.z - t.z).divideScalar(t.r)
+        const open = THREE.MathUtils.smoothstep(normal.length(), 0.45, 1)
+        const sky = THREE.MathUtils.clamp(normal.y * 0.5 + 0.5, 0, 1)
+        const shade = (0.7 + rand() * 0.4) * (0.72 + 0.28 * open) * (0.8 + 0.5 * sky)
+        normal.y += 0.35
+        normal.normalize().toArray(crown, index * 3)
         // Las tipas tienen un follaje más claro y amarillento
         if (t.tipa) color.setRGB(shade * 1.15, shade * 1.18, shade * 0.72)
-        else color.setRGB(shade * 0.95, shade, shade * 0.85)
+        else color.setRGB(shade * (1.04 + 0.21 * Math.sin(i)), shade, shade * 0.76)
         leavesRef.current.setColorAt(index, color)
         index++
       }
@@ -152,7 +194,8 @@ function Trees() {
       mesh.computeBoundingSphere()
     }
     leavesRef.current.instanceColor.needsUpdate = true
-  }, [trees])
+    resources.card.setAttribute('aCrown', new THREE.InstancedBufferAttribute(crown, 3))
+  }, [trees, totalCards, resources])
 
   return (
     <>
@@ -164,7 +207,7 @@ function Trees() {
       />
       <instancedMesh
         ref={leavesRef}
-        args={[resources.card, materials.leaves, totalCards]}
+        args={[resources.card, resources.leaves, totalCards]}
         customDepthMaterial={resources.depth}
         castShadow
         receiveShadow

@@ -1,3 +1,5 @@
+import { useGLTF } from '@react-three/drei'
+import { bakedExterior, shellKeys, shellMaterial } from '../../architecture/exterior'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { createBoxList } from '../../architecture/boxes'
@@ -8,15 +10,51 @@ import { AMENITIES_HEIGHT, AMENITIES_LEVEL, FLOORS, TANK, TOWER, levelBase } fro
 import { BalconyPlants } from './BalconyPlants'
 import { buildBalconyLife } from './balconyLife'
 import { buildOffices, buildPatio } from './offices'
+import { terraceFurniture } from './terrace'
 import { buildTower } from './tower'
 
 function buildBuilding() {
   const b = createBoxList()
   buildTower(b)
+  const towerEnd = b.items.length
   buildOffices(b)
   buildPatio(b)
   buildBalconyLife(b)
-  return b
+  if (!bakedExterior) return b
+  return {
+    panes: b.panes,
+    items: b.items.filter((box, i) => i >= towerEnd || !shellKeys.includes(box.material))
+  }
+}
+
+function BakedShell() {
+  const { nodes } = useGLTF('/edificio-3d/vivra-exterior.glb', false, false)
+  const materials = useMaterials()
+  const parts = useMemo(
+    () =>
+      shellKeys.map((key) => ({
+        key,
+        geometry: nodes[key].geometry,
+        material: shellMaterial(
+          materials[key],
+          nodes[key].material.aoMap,
+          key,
+          materials.glassInterior.userData.uniforms.uNight
+        )
+      })),
+    [nodes, materials]
+  )
+  useEffect(() => () => parts.forEach((p) => p.material.dispose()), [parts])
+  return parts.map(({ key, geometry, material }) => (
+    <mesh
+      key={key}
+      geometry={geometry}
+      material={material}
+      dispose={null}
+      castShadow
+      receiveShadow
+    />
+  ))
 }
 
 /**
@@ -52,11 +90,16 @@ function RoofTank() {
  */
 export default function Building() {
   const list = useMemo(buildBuilding, [])
+  const materials = useMaterials()
+  const furniture = useMemo(terraceFurniture, [])
+  useEffect(() => () => furniture.dispose(), [furniture])
   return (
     <group name="vivra-guemes" userData={{ floors: FLOORS }}>
+      {bakedExterior && <BakedShell />}
       <MergedBoxes list={list} />
       <Panes panes={list.panes} />
       <RoofTank />
+      <mesh geometry={furniture} material={materials.outdoor} castShadow receiveShadow />
       <BalconyPlants />
     </group>
   )

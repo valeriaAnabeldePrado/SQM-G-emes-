@@ -1,11 +1,11 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react'
 import { OrbitControls } from '@react-three/drei'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { BUILDING_HEIGHT, LOT } from '../buildings/vivra-guemes/config'
+import { BUILDING_HEIGHT } from '../buildings/vivra-guemes/config'
 import { getFloor } from '../interiors/catalog'
 import { TOUR, tourPose } from './tour'
-import { ENTRY_VIEW } from './views'
+import { ENTRY_VIEW, PRESETS, roofLevel } from './views'
 
 const HOME_FOV = 35
 // Vista general: casi frontal desde Pueyrredón, como el render de fachada,
@@ -14,22 +14,6 @@ const HOME_DIRECTION = new THREE.Vector3(0.3, 0.16, -1).normalize()
 // Ancho mínimo a encuadrar: torre + parte de las medianeras (más justo en vertical)
 const frameWidth = (aspect) => (aspect < 1 ? 22 : 30)
 const MAX_PORTRAIT_FOV = 80
-
-/** Vistas fijas equivalentes a los renders de referencia. */
-const PRESETS = {
-  // bannerOk.png: desde la vereda de enfrente, a la altura del peatón
-  frente: { position: [0.6, 1.7, -15.2], target: [0, 12.5, 0], fov: 64 },
-  // Oficinas (y vista de entrada): en diagonal y baja desde enfrente sobre
-  // Peredo, apenas por encima de la vereda, con la torre detrás. Las casas de
-  // enfrente no se dibujan (PEREDO_FRONT en UrbanContext): la cámara queda en
-  // su terreno.
-  contrafrente: {
-    position: [-9, 4.5, LOT.depth + 24],
-    target: [0, 9, LOT.depth - 3],
-    fov: 58
-  },
-  aerea: { position: [30, 88, -78], target: [0, 23, 12], fov: 35 }
-}
 
 const FOCUS_ZOOM = 0.6 // acercamiento al elegir una unidad
 const FOCUS_MIN_DISTANCE = 13
@@ -90,8 +74,11 @@ function fly(duration, onFrame, onEnd, { ease = easeInOut, maxStep = 50 } = {}) 
 function homeView(aspect) {
   const tan = Math.tan(THREE.MathUtils.degToRad(HOME_FOV / 2))
   const height = BUILDING_HEIGHT + 6
-  const distance = Math.max(height / 2 / tan, frameWidth(aspect) / 2 / (tan * aspect)) * 1.05
-  const target = new THREE.Vector3(0, height / 2 - 2, 9)
+  // Dejar el acceso y la terraza entre las herramientas y la tira de pisos en vertical.
+  const portrait = aspect < 1
+  const margin = portrait ? 1.48 : 1.1
+  const distance = Math.max(height / 2 / tan, frameWidth(aspect) / 2 / (tan * aspect)) * margin
+  const target = new THREE.Vector3(0, height / 2 - (portrait ? 6 : 2), 9)
   return {
     position: target.clone().addScaledVector(HOME_DIRECTION, distance).toArray(),
     target: target.toArray(),
@@ -111,6 +98,15 @@ function viewPose(view, aspect) {
  * ancho del encuadre; la geometría no se toca.
  */
 function fitPreset(preset, aspect) {
+  if (preset === PRESETS.aerea && aspect < 1) {
+    return { ...preset, target: [0, 22, 9], fov: 55 }
+  }
+  if (preset === PRESETS.terraza && aspect < 1) {
+    return { position: [-7, roofLevel + 6.2, -6.8], target: [0, roofLevel + 0.6, 3.6], fov: 70 }
+  }
+  if (preset === PRESETS.frente && aspect < 1.45) {
+    return { position: [2, 1.7, -15.2], target: [1, 10.8, 0], fov: 88 }
+  }
   if (aspect >= 1) return preset
   const tan = Math.tan(THREE.MathUtils.degToRad(preset.fov / 2)) / aspect
   return {
@@ -138,6 +134,10 @@ export const CameraRig = forwardRef(function CameraRig({ onPlanTurn }, ref) {
   const invalidate = useThree((s) => s.invalidate)
   const regress = useThree((s) => s.performance.regress)
   const controls = useRef(null)
+  const measure = useRef(null)
+  useFrame(() => {
+    if (import.meta.env.DEV && measure.current) measure.current.push(performance.now())
+  })
   const state = useRef({ view: ENTRY_VIEW, moved: false, tween: null })
 
   const resolve = useCallback((view) => viewPose(view, size.width / size.height), [size])
@@ -230,7 +230,7 @@ export const CameraRig = forwardRef(function CameraRig({ onPlanTurn }, ref) {
   )
 
   /**
-   * Recorrido de entrada (ver tour.js): de las oficinas a la vista aérea. Si
+   * Recorrido de entrada (ver tour.js): desde la pileta a la vista aérea. Si
    * llega al final avisa con `onDone` para que la barra marque "Aérea".
    * Cualquier interacción lo corta (stopTour) y la cámara queda donde estaba.
    */
@@ -244,6 +244,9 @@ export const CameraRig = forwardRef(function CameraRig({ onPlanTurn }, ref) {
       const to = viewPose(TOUR.end, aspect)
       const total = TOUR.hold + TOUR.duration
       const holdUntil = TOUR.hold / total
+      const meter = import.meta.env.DEV && document.getElementById('vivra-performance')
+      const samples = []
+      if (meter) measure.current = samples
       let completed = false
       state.current.flying = true
       state.current.touring = true
@@ -263,9 +266,21 @@ export const CameraRig = forwardRef(function CameraRig({ onPlanTurn }, ref) {
         () => {
           state.current.flying = false
           state.current.touring = false
+          measure.current = null
           if (!completed) return
           state.current.view = TOUR.end
           state.current.moved = false
+          if (meter && samples.length > 1) {
+            const dt = samples
+              .slice(1)
+              .map((t, i) => t - samples[i])
+              .sort((a, b) => a - b)
+            meter.textContent =
+              ((1000 * dt.length) / (samples.at(-1) - samples[0])).toFixed(1) +
+              ' FPS · p95 ' +
+              dt[Math.floor(dt.length * 0.95)].toFixed(1) +
+              ' ms'
+          }
           onDone?.(TOUR.end)
         },
         // Reloj casi real: en equipos lentos dura lo mismo, con menos cuadros

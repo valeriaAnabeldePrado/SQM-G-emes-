@@ -36,7 +36,11 @@ function lampLayout() {
     }
   }
   street(pu.curbSouth + 0.5, -1, range(-156, 180, 24))
-  street(pu.curbNorth - 0.5, 1, range(-156, 180, 24))
+  street(
+    pu.curbNorth - 0.5,
+    1,
+    range(-156, 180, 24).map((x) => (x === 12 ? 19 : x))
+  )
   street(pe.curbNorth - 0.5, 1, range(-150, 150, 26))
 
   // Bordes de La Cañada: el brazo vuela hacia la avenida

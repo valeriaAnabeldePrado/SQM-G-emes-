@@ -3,8 +3,8 @@ import {
   addRailing,
   addWallWithOpenings,
   addWindow
-} from '../../architecture/generators'
-import { PANE_KIND } from '../../architecture/interiorGlass'
+} from '../../architecture/generators.js'
+import { PANE_KIND } from '../../architecture/interiorGlass.js'
 import {
   AMENITIES_HEIGHT,
   AMENITIES_LEVEL,
@@ -25,7 +25,7 @@ import {
   UPPER_BALCONIES,
   WINDOW_HEAD,
   levelBase
-} from './config'
+} from './config.js'
 
 const WALL = 0.2
 export const BANDED_FLOORS = 13 // P1-P13 con antepecho de hormigón; P14-P15 con baranda
@@ -166,6 +166,11 @@ function bandedFront(b, n) {
   const bandTop = y0 + TOWER.parapetHeight
   b.add('concrete', -INNER, INNER, y0 - SLAB, y0, -d, 0)
   b.add('concrete', -INNER, INNER, y0, bandTop, -d, -d + 0.15)
+  // Goterón en sombra y luminarias embutidas en el cielorraso del balcón.
+  b.add('groove', -INNER, INNER, y0 - SLAB - 0.01, y0 - SLAB, -d + 0.08, -d + 0.11)
+  for (const x of [-2.55, 2.55]) {
+    b.add('downlight', x - 0.09, x + 0.09, y0 - SLAB - 0.015, y0 - SLAB, -0.56, -0.4)
+  }
   // Juntas de encofrado en el frente de la banda (foto)
   for (const x of BAND_JOINTS) {
     b.add('groove', x - 0.01, x + 0.01, y0 - SLAB, bandTop, -d - 0.004, -d + 0.02)
@@ -296,6 +301,10 @@ function amenities(b) {
   b.add('deck', pool.x1, INNER, y0, y0 + 0.02, pool.z0, pool.z1)
   b.add('water', pool.x0, pool.x1, y0, y0 + 0.015, pool.z0, pool.z1)
 
+  for (const z of [pool.z0, pool.z1])
+    b.add('lintel', pool.x0 - 0.11, pool.x1 + 0.11, y0 + 0.02, y0 + 0.05, z - 0.055, z + 0.055)
+  for (const x of [pool.x0, pool.x1])
+    b.add('lintel', x - 0.055, x + 0.055, y0 + 0.02, y0 + 0.05, pool.z0 + 0.055, pool.z1 - 0.055)
   // Baranda de vidrio del solárium (render de la pileta)
   addGlassRailing(b, {
     from: -HALF,

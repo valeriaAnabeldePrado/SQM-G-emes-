@@ -30,10 +30,11 @@ LOT_DEPTH = 40.5
 # sobre Pueyrredón y sobre Peredo; ver context/neighbors.js)
 CLEAR_RECTS = [
     (-LOT_HALF_W, LOT_HALF_W, -1.0, LOT_DEPTH + 0.5),
-    (LOT_HALF_W, 29.0, -1.0, 23.0),  # casa (10 m) + torre hacia Belgrano
-    (-21.5, -LOT_HALF_W, -1.0, 22.0),
+    (LOT_HALF_W, 53.0, -1.0, 23.0),  # edificio beige hasta la plazoleta
+    (-32.0, -LOT_HALF_W, -1.0, 22.0),  # edificio de ladrillo hasta La Cañada
     (-29.6, -LOT_HALF_W, 22.0, LOT_DEPTH + 1.0),  # hasta la línea municipal sobre Alvear
-    (LOT_HALF_W, 20.5, 23.0, LOT_DEPTH + 1.0),
+    (LOT_HALF_W, 41.0, 23.0, LOT_DEPTH + 1.0),  # obra
+    (20.9, 73.0, -55.0, -16.0),  # estación Shell (context/shell.js)
 ]
 # Calles que se dibujan desde la config del edificio (rectas, con veredas)
 OWN_STREETS = {'Avenida Pueyrredón', 'Avenida J. M. de Pueyrredón', 'Ángelo de Peredo'}
@@ -89,6 +90,10 @@ def clip(poly, axis, value, keep_greater):
 
 def subtract_rect(poly, rect):
     x0, x1, z0, z1 = rect
+    xs, zs = [p[0] for p in poly], [p[1] for p in poly]
+    # Lejos del rectángulo queda entero (si no, se partía a lo largo de toda la franja)
+    if max(xs) <= x0 or min(xs) >= x1 or max(zs) <= z0 or min(zs) >= z1:
+        return [poly]
     pieces = [clip(poly, 0, x0, False), clip(poly, 0, x1, True)]
     mid = clip(clip(poly, 0, x0, True), 0, x1, False)
     if len(mid) >= 3:

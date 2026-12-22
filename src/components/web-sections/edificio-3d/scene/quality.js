@@ -39,17 +39,28 @@ const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|software|basic render/i
 const WEAK_GPU =
   /adreno \(tm\) ([2-5]\d\d|60\d|61[0-2])\b|mali-(4\d\d|t\d+|g(31|51|52|57))\b|powervr|intel.*\bhd graphics|\bgma\b|videocore/i
 
-/** Nombre de la GPU según el navegador (en Safari es solo "Apple GPU"). */
-function gpuName() {
+// Durante la carga React reinicia el primer render varias veces: sin guardar la
+// respuesta cada intento abría otro contexto WebGL, y el navegador (tope ~16)
+// puede terminar cerrando el de la escena
+let probe = null
+
+/** Placa del equipo, consultada una sola vez: { webgl2, name }. */
+export function probeGpu() {
+  probe ??= readGpu()
+  return probe
+}
+
+/** `name` es el nombre de la GPU según el navegador (en Safari es solo "Apple GPU"). */
+function readGpu() {
   try {
     const gl = document.createElement('canvas').getContext('webgl2')
-    if (!gl) return ''
+    if (!gl) return { webgl2: false, name: '' }
     const ext = gl.getExtension('WEBGL_debug_renderer_info')
     const name = gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''
     gl.getExtension('WEBGL_lose_context')?.loseContext()
-    return name
+    return { webgl2: true, name }
   } catch {
-    return ''
+    return { webgl2: false, name: '' }
   }
 }
 
@@ -65,7 +76,7 @@ export function initialQuality() {
   const forced = new URLSearchParams(window.location.search).get('calidad')
   if (forced in BY_ID) return { tier: BY_ID[forced], forced: true, software: false }
 
-  const gpu = gpuName()
+  const { name: gpu } = probeGpu()
   const touch = window.matchMedia?.('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency || 4
   const memory = navigator.deviceMemory || 8

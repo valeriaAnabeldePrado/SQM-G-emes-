@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import { useAvailability } from './interiors/useAvailability'
-import { QUALITY_TIERS, initialQuality } from './scene/quality'
+import { QUALITY_TIERS, initialQuality, probeGpu } from './scene/quality'
 import { Scene } from './scene/Scene'
 import { ENTRY_VIEW } from './scene/views'
 import { Fallback } from './ui/Fallback'
@@ -10,13 +10,7 @@ import { CODE_SHARE, LoadingScreen } from './ui/LoadingScreen'
 import { Overlay } from './ui/Overlay'
 
 /** WebGL 2 está en Chrome, Edge, Firefox y Safari 15+; sin él no hay post-procesado. */
-function supportsWebGL2() {
-  try {
-    return Boolean(document.createElement('canvas').getContext('webgl2'))
-  } catch {
-    return false
-  }
-}
+const supportsWebGL2 = () => probeGpu().webgl2
 
 // Luz fija: sol de la mañana sobre la fachada, el lateral en sombra. La fecha
 // también es fija para que no cambie con la estación. `?hora=17.5` para probar otra.

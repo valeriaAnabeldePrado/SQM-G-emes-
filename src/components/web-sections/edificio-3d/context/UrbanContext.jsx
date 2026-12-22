@@ -24,6 +24,8 @@ import { Pocito } from './Pocito.jsx'
 import { buildRoofDetails } from './roofDetails'
 import { replacesPocitoVolume } from './pocito.js'
 import { Plaza } from './Plaza.jsx'
+import { Shell } from './Shell.jsx'
+import { SHELL_FOOTPRINTS } from './shell.js'
 import { insidePlaza } from './plaza.js'
 import { StreetLights } from './StreetLights'
 import { SIDEWALK_HEIGHT, STREETS, STREET_LENGTH, crossings, segmentsBetween } from './streets'
@@ -101,7 +103,10 @@ function shadeFootprints() {
   neighbors.delete(undefined)
   return [
     ...contextData.buildings.filter(isDrawn).map((building) => building.p),
-    ...[...neighbors].map(({ min, max }) => rect(min[0], max[0], min[2], max[2])),
+    ...SHELL_FOOTPRINTS,
+    ...[...neighbors].map(
+      ({ min, max, footprint }) => footprint ?? rect(min[0], max[0], min[2], max[2])
+    ),
     rect(-HALF, HALF, 0, 19.6)
   ]
 }
@@ -197,11 +202,8 @@ function centroidIn({ p }, { x0, x1, z0, z1 }) {
   return x > x0 && x < x1 && z > z0 && z < z1
 }
 
-// Locales bajos a continuación de la torre de ladrillo (IMG_9628).
-const BELGRANO_SHOPS = { x0: 29, x1: 53, z0: 0, z1: 19 }
 function displayHeight(building) {
-  const low = centroidIn(building, FRONT_BLOCK) || centroidIn(building, BELGRANO_SHOPS)
-  return low ? Math.min(building.h, LOW_HEIGHT) : building.h
+  return centroidIn(building, FRONT_BLOCK) ? Math.min(building.h, LOW_HEIGHT) : building.h
 }
 
 // Tonos de fachada y techo para que el barrio no sea una maqueta uniforme:
@@ -443,6 +445,7 @@ export function UrbanContext({ night = 0, showFar = true, low = false }) {
       {showFar && <RoofDetails />}
       <Pocito />
       <Plaza />
+      <Shell night={night} />
       <StreetProps />
       <StreetLights night={night} />
     </group>

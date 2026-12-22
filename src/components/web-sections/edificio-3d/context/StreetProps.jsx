@@ -6,6 +6,7 @@ import { useMaterials } from '../architecture/materialsContext'
 import { LOT } from '../buildings/vivra-guemes/config'
 import { CANAL, CANAL_HALF, CANAL_WALL, canalAxisX, canalZRange, onBridge } from './canal'
 import { plazaTrees } from './plaza.js'
+import { SHELL_SITE } from './shell.js'
 import { STREETS, distanceToRoads } from './streets'
 
 function seeded(seed) {
@@ -38,7 +39,10 @@ export function treeLayout() {
   // Dejar libre la cámara peatonal en la vereda de enfrente.
   street(
     pu.curbNorth - 1.0,
-    range(-128, 9.5, 28).filter((x) => x < -7 || x > 18),
+    // Frente a la Shell la vereda es la entrada de autos: no hay árboles.
+    range(-128, 9.5, 28).filter(
+      (x) => x < -7 || (x > 18 && x < SHELL_SITE.x0) || x > SHELL_SITE.x1
+    ),
     9,
     2.9
   )

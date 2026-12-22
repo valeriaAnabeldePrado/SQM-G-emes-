@@ -204,6 +204,11 @@ function createMaterials(loaded) {
     // Vecinos inmediatos (Street View): revoque beige con ventanas y aires
     // acondicionados, y edificio de balcones con pilares de ladrillo
     beige: withWeathering(std({ ...scanned.hormigon, color: '#d6cdbd', roughness: 0.9 }), 0.9),
+    tanPlaster: withWeathering(std({ ...scanned.hormigon, color: '#e2c7a4', roughness: 0.9 }), 0.9),
+    redPlaster: std({ color: '#a34a3a', roughness: 0.9 }),
+    terracotta: std({ color: '#b0705a', roughness: 0.95 }),
+    // Frentes de balcón de vidrio gris del edificio hacia La Cañada
+    balconyPanel: std({ color: '#8d97a3', roughness: 0.28, metalness: 0.25 }),
     cream: withWeathering(std({ ...scanned.hormigon, color: '#f1e9da', roughness: 0.9 }), 0.9),
     greyConcrete: withWeathering(
       std({ ...scanned.hormigon, color: '#bdbab4', roughness: 0.9 }),

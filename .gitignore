@@ -29,3 +29,6 @@ originales/
 # Python
 __pycache__/
 *.pyc
+
+# Escena de Blender: datos exportados, .blend y renders (se regeneran, ver scripts/blender)
+design/vivra-blender/

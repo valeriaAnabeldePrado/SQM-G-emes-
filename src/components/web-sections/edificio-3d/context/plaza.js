@@ -1,11 +1,12 @@
 import { createBoxList } from '../architecture/boxes.js'
 import contextData from './contextData.json'
+import { BELGRANO_SOUTH, BELGRANO_TIP } from './neighbors.js'
 import { STREETS, crossings } from './streets'
 
 /**
  * Plazoleta Comandante Coronel Aníbal Montes: ocupa la esquina de Pueyrredón y
  * Belgrano hasta Peredo, al lado del edificio de 41 m que linda con VIVRA por
- * Pueyrredón.
+ * Pueyrredón (su borde sale de neighbors.js).
  *
  * Huella: OSM 1093283746 (leisure=park), en el sistema local. El equipamiento
  * sale de Street View desde Belgrano y de la imagen satelital: adoquín rojo en
@@ -18,16 +19,15 @@ import { STREETS, crossings } from './streets'
 export const PLAZA_OUTLINE = [
   [27.6, 41.7],
   [39.7, 22.4],
-  [44.6, 22.0],
-  [54.8, 2.7],
+  [39.0, 20.0],
+  [44.6, 2.7],
   [71.6, 2.3],
   [72.2, 40.8]
 ]
 
-// Esquinas noreste y sureste del edificio de 41 m (OSM 1222647846): el solado
-// de la plaza llega hasta su planta baja vidriada
-const TOWER_SOUTH = [44.7, 16.3]
-const TOWER_NORTH = [52.4, 0.1]
+// El solado llega hasta la planta baja vidriada del edificio de la punta
+const TOWER_SOUTH = BELGRANO_SOUTH
+const TOWER_NORTH = BELGRANO_TIP
 
 const SIDEWALK = 2.6 // vereda de Belgrano, del cordón al solado de la plaza
 
@@ -60,7 +60,8 @@ const TREES = [
   { x: 33.0, z: 35.5, h: 9, r: 3.8 },
   { x: 51.5, z: 38.6, h: 9.5, r: 4.0 },
   { x: 62.0, z: 37.5, h: 10, r: 4.5 },
-  { x: 69.6, z: 36.2, h: 9, r: 3.8 }
+  { x: 69.6, z: 36.2, h: 9, r: 3.8 },
+  { x: 48.5, z: 7.5, h: 9, r: 3.6 }
 ]
 
 const BENCHES = [

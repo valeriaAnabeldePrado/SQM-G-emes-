@@ -32,11 +32,13 @@ export function createBoxList() {
     items,
     panes,
     /** Agrupa un lindero completo, incluidos sus vidrios, sin separar meshes. */
-    building(build) {
+    building(build, footprint) {
       const start = items.length
       const paneStart = panes.length
       build()
       const bounds = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
+      // Planta real, para los que no son un rectángulo (sombra de apoyo)
+      if (footprint) bounds.footprint = footprint
       const include = (min, max) => {
         for (let k = 0; k < 3; k++) {
           bounds.min[k] = Math.min(bounds.min[k], min[k])
@@ -49,7 +51,10 @@ export function createBoxList() {
         const c = Math.abs(Math.cos(item.rotY))
         const s = Math.abs(Math.sin(item.rotY))
         const extent = [half[0] * c + half[2] * s, half[1], half[0] * s + half[2] * c]
-        include(center.map((v, k) => v - extent[k]), center.map((v, k) => v + extent[k]))
+        include(
+          center.map((v, k) => v - extent[k]),
+          center.map((v, k) => v + extent[k])
+        )
         item.building = bounds
       }
       for (const pane of panes.slice(paneStart)) {
@@ -70,8 +75,69 @@ export function createBoxList() {
         max: [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)],
         rotY
       })
+    },
+    /**
+     * Prisma vertical con planta de 4 puntos [[x, z], …] (convexa), para las
+     * esquinas y ochavas que no son ortogonales. Ocupa lo mismo que una caja.
+     */
+    quad(material, points, y0, y1) {
+      const xs = points.map((p) => p[0])
+      const zs = points.map((p) => p[1])
+      // Siempre en el mismo sentido de giro: las normales salen hacia afuera
+      const area = points.reduce((sum, [x, z], i) => {
+        const [nx, nz] = points[(i + 1) % points.length]
+        return sum + x * nz - nx * z
+      }, 0)
+      items.push({
+        material,
+        min: [Math.min(...xs), Math.min(y0, y1), Math.min(...zs)],
+        max: [Math.max(...xs), Math.max(y0, y1), Math.max(...zs)],
+        rotY: 0,
+        quad: area < 0 ? [...points].reverse() : points
+      })
     }
   }
+}
+
+/** Escribe un prisma de `quad`: 4 laterales y 2 tapas (24 vértices, como una caja). */
+function writeQuad(buf, quad, y0, y1) {
+  const face = (corners, normal, uv) => {
+    const base = buf.v
+    corners.forEach((p, k) => {
+      buf.position.set(p, buf.v * 3)
+      buf.normal.set(normal, buf.v * 3)
+      buf.uv.set(uv[k], buf.v * 2)
+      buf.v++
+    })
+    buf.index.set([base, base + 1, base + 2, base, base + 2, base + 3], buf.i)
+    buf.i += 6
+  }
+  quad.forEach(([ax, az], i) => {
+    const [bx, bz] = quad[(i + 1) % 4]
+    const length = Math.hypot(bx - ax, bz - az)
+    face(
+      [
+        [ax, y0, az],
+        [ax, y1, az],
+        [bx, y1, bz],
+        [bx, y0, bz]
+      ],
+      length ? [(bz - az) / length, 0, -(bx - ax) / length] : [0, 1, 0],
+      [
+        [0, y0],
+        [0, y1],
+        [-length, y1],
+        [-length, y0]
+      ]
+    )
+  })
+  const flat = quad.map(([x, z]) => [x, -z])
+  face(quad.map(([x, z]) => [x, y1, z]).reverse(), [0, 1, 0], [...flat].reverse())
+  face(
+    quad.map(([x, z]) => [x, y0, z]),
+    [0, -1, 0],
+    flat
+  )
 }
 
 /**
@@ -97,9 +163,13 @@ export function buildBoxGeometries(list) {
     })
   }
 
-  for (const { material, min, max, rotY, building } of list.items) {
+  for (const { material, min, max, rotY, building, quad } of list.items) {
     const buf = buffers.get(material)
     buf.buildings.push(building)
+    if (quad) {
+      writeQuad(buf, quad, min[1], max[1])
+      continue
+    }
     const center = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]
     const half = [(max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2]
     const cos = Math.cos(rotY)
